@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#fffdf8">
+    <title>Admin Portal | Milk Center</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="portal.css">
+    <script src="portal-language.js" defer></script>
+    <script src="admin.js" defer></script>
+</head>
+<body class="portal-body">
+    <header class="site-header portal-header">
+        <a class="brand" href="index.html" aria-label="Milk Center home">
+            <span class="brand-mark" aria-hidden="true">M</span>
+            <span class="brand-name">Milk <strong>Center</strong><small>ADMIN PORTAL</small></span>
+        </a>
+        <a class="portal-home-link" href="index.html">View website</a>
+        <button class="portal-button portal-button-secondary language-toggle" id="language-toggle" type="button" aria-label="Change language">हिंदी</button>
+    </header>
+
+    <main class="portal-main admin-main">
+        <p id="admin-auth-status" class="portal-card portal-auth-status" role="status" aria-live="polite">Checking your administrator session…</p>
+
+        <section id="admin-panel" hidden>
+            <div class="admin-heading">
+                <div>
+                    <p class="eyebrow">MILK CENTER MANAGEMENT</p>
+                    <h1>Milk center records</h1>
+                    <p class="portal-intro">Register customers and manage their daily milk supply separately.</p>
+                </div>
+                <button class="portal-button portal-button-secondary" id="admin-logout" type="button">Sign out</button>
+            </div>
+
+            <div class="admin-tabs" role="tablist" aria-label="Admin tasks">
+                <button class="admin-tab" id="register-tab" type="button" role="tab" aria-selected="true" aria-controls="register-panel" tabindex="0">Customer registration</button>
+                <button class="admin-tab" id="daily-record-tab" type="button" role="tab" aria-selected="false" aria-controls="daily-record-panel" tabindex="-1">Daily milk entry</button>
+                <button class="admin-tab" id="payments-tab" type="button" role="tab" aria-selected="false" aria-controls="payments-panel" tabindex="-1">Payments &amp; deductions</button>
+                <button class="admin-tab" id="customers-tab" type="button" role="tab" aria-selected="false" aria-controls="customers-panel" tabindex="-1">REGISTERED ACCOUNTS</button>
+                <button class="admin-tab" id="history-tab" type="button" role="tab" aria-selected="false" aria-controls="history-panel" tabindex="-1">HISTORY &amp; EXCEL</button>
+            </div>
+
+            <section class="admin-tab-panel" id="register-panel" role="tabpanel" aria-labelledby="register-tab">
+                <div class="admin-grid">
+                    <section class="portal-card" aria-labelledby="add-customer-heading">
+                        <p class="eyebrow">NEW ACCOUNT</p>
+                        <h2 id="add-customer-heading">Register a customer</h2>
+                        <p class="card-intro">Enter a mobile number. It becomes the login ID and temporary password; the customer must change the password after their first sign-in.</p>
+                        <form id="customer-form" class="portal-form">
+                            <label for="customer-name">Customer full name</label>
+                            <input id="customer-name" name="fullName" autocomplete="name" minlength="2" maxlength="100" required>
+                            <label for="customer-phone">Mobile number</label>
+                            <input id="customer-phone" name="phone" type="tel" autocomplete="tel" inputmode="numeric" pattern="[0-9]{10}" maxlength="24" placeholder="Enter exactly 10 digits" title="Enter exactly 10 digits" required>
+                            <label for="customer-village">Village</label>
+                            <input id="customer-village" name="village" autocomplete="address-level2" maxlength="100" required>
+                            <label for="customer-email">Email address (optional)</label>
+                            <input id="customer-email" name="email" type="email" autocomplete="email" maxlength="254">
+                            <button class="portal-button" type="submit">Create customer account</button>
+                            <p id="customer-message" class="form-message" role="status" aria-live="polite"></p>
+                        </form>
+                        <div id="temporary-password-panel" class="temporary-password-panel" hidden>
+                            <h3>Customer login details</h3>
+                            <p>Share these details privately. The customer must change the phone-number password after their first sign-in and set a 6-digit password.</p>
+                            <dl>
+                                <div><dt>Login mobile number</dt><dd id="temporary-phone"></dd></div>
+                                <div><dt>Temporary password (mobile number)</dt><dd id="temporary-password"></dd></div>
+                                <div id="temporary-email-row" hidden><dt>Email</dt><dd id="temporary-email"></dd></div>
+                            </dl>
+                            <button class="portal-button portal-button-secondary" id="copy-credentials" type="button">Copy login details</button>
+                            <p id="copy-message" class="form-message" role="status" aria-live="polite"></p>
+                        </div>
+                    </section>
+
+                </div>
+            </section>
+
+            <section class="admin-tab-panel" id="daily-record-panel" role="tabpanel" aria-labelledby="daily-record-tab" hidden>
+                <section class="portal-card daily-record-card" aria-labelledby="record-heading">
+                    <p class="eyebrow">MILK SUPPLY</p>
+                    <h2 id="record-heading">Add a daily milk record</h2>
+                    <p class="card-intro">Select a registered customer and enter the quantity. Enter a rate only when it changes; leaving it blank reuses that customer's last saved rate.</p>
+                    <form id="record-form" class="portal-form">
+                        <label for="record-customer-search">Search customer by name, mobile or village</label>
+                        <div class="customer-search-controls">
+                            <input id="record-customer-search" type="search" autocomplete="off" placeholder="Type a name, mobile or village">
+                            <button class="portal-button portal-button-secondary" id="search-record-customer" type="button">Search</button>
+                        </div>
+                        <div id="record-customer-results" class="customer-search-results" hidden></div>
+                        <label for="record-customer">Customer</label>
+                        <select id="record-customer" name="customerId" required>
+                            <option value="">Select a customer</option>
+                        </select>
+                        <label for="record-date">Date supplied</label>
+                        <input id="record-date" name="date" type="date" required>
+                        <label for="record-quantity">Quantity (litres)</label>
+                        <input id="record-quantity" name="quantityLitres" type="number" min="0.001" max="100000" step="0.001" inputmode="decimal" required>
+                        <label for="record-rate">New rate per litre (₹, optional)</label>
+                        <input id="record-rate" name="rateRupeesPerLitre" type="number" min="0.01" max="100000" step="0.01" inputmode="decimal" placeholder="Leave blank to reuse the last rate" aria-describedby="rate-hint">
+                        <span id="rate-hint" class="field-hint" aria-live="polite">The first milk entry for a customer needs a rate.</span>
+                        <button class="portal-button" type="submit">Save milk record</button>
+                        <p id="record-message" class="form-message" role="status" aria-live="polite"></p>
+                    </form>
+                </section>
+            </section>
+
+            <section class="admin-tab-panel" id="payments-panel" role="tabpanel" aria-labelledby="payments-tab" hidden>
+                <section class="portal-card daily-record-card" aria-labelledby="adjustment-heading">
+                    <p class="eyebrow">PAYMENTS &amp; CORRECTIONS</p>
+                    <h2 id="adjustment-heading">Record a payment or milk deduction</h2>
+                    <p class="card-intro">Record money given by the customer, a milk quantity correction, or both. Payments reduce the amount due; quantity corrections reduce the milk total.</p>
+                    <form id="adjustment-form" class="portal-form">
+                        <label for="adjustment-customer-search">Search customer by name, mobile or village</label>
+                        <div class="customer-search-controls">
+                            <input id="adjustment-customer-search" type="search" autocomplete="off" placeholder="Type a name, mobile or village">
+                            <button class="portal-button portal-button-secondary" id="search-adjustment-customer" type="button">Search</button>
+                        </div>
+                        <div id="adjustment-customer-results" class="customer-search-results" hidden></div>
+                        <label for="adjustment-customer">Customer</label>
+                        <select id="adjustment-customer" name="customerId" required>
+                            <option value="">Select a customer</option>
+                        </select>
+                        <label for="adjustment-date">Date</label>
+                        <input id="adjustment-date" name="date" type="date" required>
+                        <label for="adjustment-payment">Payment given (₹) <span aria-hidden="true">*</span></label>
+                        <input id="adjustment-payment" name="paymentRupees" type="number" min="0.01" max="100000000" step="0.01" inputmode="decimal" placeholder="Enter payment given" required>
+                        <label for="adjustment-receipt">Payment receipt photo (optional)</label>
+                        <input id="adjustment-receipt" name="receiptImage" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="adjustment-receipt-hint">
+                        <span id="adjustment-receipt-hint" class="field-hint">Upload one JPG, PNG or WebP photo, up to 2 MB.</span>
+                        <img id="adjustment-receipt-preview" class="receipt-thumbnail" alt="Payment receipt photo" hidden>
+                        <label for="adjustment-milk">Milk quantity to deduct (litres) <span aria-hidden="true">*</span></label>
+                        <input id="adjustment-milk" name="milkDeductedLitres" type="number" min="0.001" max="100000" step="0.001" inputmode="decimal" placeholder="Enter quantity correction" required>
+                        <label for="adjustment-note">Note <span aria-hidden="true">*</span></label>
+                        <input id="adjustment-note" name="note" maxlength="250" placeholder="For example: cash paid or quantity correction" required>
+                        <button class="portal-button" type="submit">Save payment / deduction</button>
+                        <p id="adjustment-message" class="form-message" role="status" aria-live="polite"></p>
+                    </form>
+                </section>
+
+            </section>
+
+            <section class="admin-tab-panel" id="customers-panel" role="tabpanel" aria-labelledby="customers-tab" hidden>
+                <section class="portal-card customer-list-card" aria-labelledby="customer-list-heading">
+                    <div class="portal-title-row">
+                        <div>
+                            <p class="eyebrow">REGISTERED ACCOUNTS</p>
+                            <h2 id="customer-list-heading">Customer list</h2>
+                        </div>
+                        <button class="portal-button portal-button-secondary" id="reload-customers" type="button">Refresh list</button>
+                    </div>
+                    <p id="customer-list-message" class="form-message" role="status" aria-live="polite"></p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Name</th>
+                                    <th scope="col">Mobile number</th>
+                                    <th scope="col">Village</th>
+                                    <th scope="col">Email</th>
+                                    <th scope="col">Balance due</th>
+                                    <th scope="col">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="customers-body"></tbody>
+                        </table>
+                    </div>
+                    <p id="empty-customers" class="empty-state" hidden>No customer accounts yet.</p>
+                </section>
+            </section>
+
+            <section class="admin-tab-panel" id="history-panel" role="tabpanel" aria-labelledby="history-tab" hidden>
+                <section class="portal-card daily-record-card history-tools" aria-labelledby="history-heading">
+                    <p class="eyebrow">HISTORY &amp; EXCEL</p>
+                    <h2 id="history-heading">Manage history and export records</h2>
+                    <p class="card-intro">Edit or delete an incorrect milk entry or payment. Export milk entries and payments together in an Excel-compatible CSV file.</p>
+                    <div class="export-controls">
+                        <label for="export-date">Export one day's entries</label>
+                        <input id="export-date" type="date">
+                        <button class="portal-button portal-button-secondary" id="export-daily-records" type="button">Download daily Excel sheet</button>
+                    </div>
+                    <div class="export-controls">
+                        <span>One workbook has customer registrations, daily milk entries, payments and deductions, and a customer summary. It updates after each change.</span>
+                        <button class="portal-button portal-button-secondary" id="export-latest-records" type="button">Update / download All Details of CR.xlsx</button>
+                    </div>
+                    <div class="export-controls export-range-controls">
+                        <label for="export-from-date">Or export a date range</label>
+                        <div class="export-date-range">
+                            <input id="export-from-date" type="date" aria-label="Export from date">
+                            <input id="export-to-date" type="date" aria-label="Export to date">
+                        </div>
+                        <button class="portal-button portal-button-secondary" id="export-range-records" type="button">Download date-range Excel sheet</button>
+                    </div>
+                    <p id="export-message" class="form-message" role="status" aria-live="polite"></p>
+                    <hr class="history-divider">
+                    <label for="history-customer">Select a customer to manage history</label>
+                    <select id="history-customer">
+                        <option value="">Select a customer</option>
+                    </select>
+                    <button class="portal-button portal-button-secondary" id="load-customer-history" type="button">Load customer history</button>
+                    <p id="history-message" class="form-message" role="status" aria-live="polite"></p>
+                    <div id="customer-history-panel" hidden>
+                        <div class="portal-title-row history-title-row">
+                            <h3 id="history-customer-title"></h3>
+                            <button class="portal-button portal-button-danger" id="delete-customer-history" type="button">Delete all this customer's history</button>
+                        </div>
+                        <h3>Milk entries</h3>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr><th scope="col">Date</th><th scope="col">Quantity</th><th scope="col">Rate</th><th scope="col">Total</th><th scope="col">Action</th></tr>
+                                </thead>
+                                <tbody id="history-milk-body"></tbody>
+                            </table>
+                        </div>
+                        <p id="empty-history-milk" class="empty-state" hidden>No milk entries.</p>
+                        <h3>Payments and deductions</h3>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr><th scope="col">Date</th><th scope="col">Payment given</th><th scope="col">Milk deducted</th><th scope="col">Note</th><th scope="col">Receipt photo</th><th scope="col">Action</th></tr>
+                                </thead>
+                                <tbody id="history-adjustment-body"></tbody>
+                            </table>
+                        </div>
+                        <p id="empty-history-adjustments" class="empty-state" hidden>No payment or deduction entries.</p>
+                    </div>
+                </section>
+            </section>
+        </section>
+
+        <dialog id="customer-edit-dialog" class="customer-edit-dialog" aria-labelledby="edit-customer-heading">
+            <div class="portal-card">
+                <div class="portal-title-row">
+                    <div>
+                        <p class="eyebrow">CUSTOMER DETAILS</p>
+                        <h2 id="edit-customer-heading">Edit customer</h2>
+                    </div>
+                    <button class="portal-button portal-button-secondary" id="close-edit-dialog" type="button">Close</button>
+                </div>
+                <form id="customer-edit-form" class="portal-form">
+                    <input id="edit-customer-id" name="customerId" type="hidden">
+                    <label for="edit-customer-name">Customer full name</label>
+                    <input id="edit-customer-name" name="fullName" minlength="2" maxlength="100" required>
+                    <label for="edit-customer-phone">Mobile number</label>
+                    <input id="edit-customer-phone" name="phone" type="tel" autocomplete="tel" inputmode="numeric" pattern="[0-9]{10}" maxlength="24" placeholder="Enter exactly 10 digits" title="Enter exactly 10 digits" required>
+                    <label for="edit-customer-village">Village</label>
+                    <input id="edit-customer-village" name="village" autocomplete="address-level2" maxlength="100" required>
+                    <label for="edit-customer-email">Email address (optional)</label>
+                    <input id="edit-customer-email" name="email" type="email" autocomplete="email" maxlength="254">
+                    <button class="portal-button" type="submit">Save customer changes</button>
+                    <p id="edit-customer-message" class="form-message" role="status" aria-live="polite"></p>
+                </form>
+            </div>
+        </dialog>
+
+        <dialog id="history-edit-dialog" class="customer-edit-dialog" aria-labelledby="history-edit-heading">
+            <div class="portal-card">
+                <div class="portal-title-row">
+                    <div>
+                        <p class="eyebrow">CORRECT HISTORY</p>
+                        <h2 id="history-edit-heading">Edit history entry</h2>
+                    </div>
+                    <button class="portal-button portal-button-secondary" id="close-history-edit" type="button">Close</button>
+                </div>
+                <form id="history-edit-form" class="portal-form">
+                    <input id="history-edit-id" type="hidden">
+                    <input id="history-edit-type" type="hidden">
+                    <label for="history-edit-date">Date</label>
+                    <input id="history-edit-date" type="date" required>
+                    <div id="history-edit-milk-fields" hidden>
+                        <label for="history-edit-quantity">Quantity (litres)</label>
+                        <input id="history-edit-quantity" type="number" min="0.001" max="100000" step="0.001" inputmode="decimal">
+                        <label for="history-edit-rate">Rate per litre (₹)</label>
+                        <input id="history-edit-rate" type="number" min="0.01" max="100000" step="0.01" inputmode="decimal">
+                    </div>
+                    <div id="history-edit-adjustment-fields" hidden>
+                        <label for="history-edit-payment">Payment given (₹)</label>
+                        <input id="history-edit-payment" type="number" min="0.01" max="100000000" step="0.01" inputmode="decimal">
+                        <label for="history-edit-deduction">Milk quantity deducted (litres)</label>
+                        <input id="history-edit-deduction" type="number" min="0.001" max="100000" step="0.001" inputmode="decimal">
+                        <label for="history-edit-note">Note</label>
+                        <input id="history-edit-note" maxlength="250">
+                    </div>
+                    <button class="portal-button" type="submit">Save correction</button>
+                    <p id="history-edit-message" class="form-message" role="status" aria-live="polite"></p>
+                </form>
+            </div>
+        </dialog>
+    </main>
+
+    <footer class="portal-footer">
+        <a href="index.html">Return to Milk Center website</a>
+        <a href="account.html">Customer / admin sign in</a>
+    </footer>
+</body>
+</html>

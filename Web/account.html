@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#fffdf8">
+    <title>Milk Center Login | Customer and Admin</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="portal.css">
+    <script src="portal-language.js" defer></script>
+    <script src="account.js" defer></script>
+</head>
+<body class="portal-body">
+    <header class="site-header portal-header">
+        <a class="brand" href="index.html" aria-label="Milk Center home">
+            <span class="brand-mark" aria-hidden="true">M</span>
+            <span class="brand-name">Milk <strong>Center</strong><small>DAIRY &amp; FARM CARE</small></span>
+        </a>
+        <a class="portal-home-link" href="index.html">Back to home</a>
+        <button class="portal-button portal-button-secondary language-toggle" id="language-toggle" type="button" aria-label="Change language">हिंदी</button>
+    </header>
+
+    <main class="portal-main">
+        <section class="portal-card" id="login-panel" aria-labelledby="login-heading" hidden>
+            <p class="eyebrow">MILK CENTER PORTAL</p>
+            <h1 id="login-heading">Welcome back.</h1>
+            <p class="portal-intro">Choose your account type to sign in.</p>
+            <div class="login-tabs" role="tablist" aria-label="Choose account type">
+                <button class="login-tab" id="customer-login-tab" type="button" role="tab" aria-selected="true" aria-controls="customer-login-panel" tabindex="0">Customer login</button>
+                <button class="login-tab" id="admin-login-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-login-panel" tabindex="-1">Admin login</button>
+            </div>
+            <section id="customer-login-panel" class="login-tab-panel" role="tabpanel" aria-labelledby="customer-login-tab">
+                <form id="login-form" class="portal-form">
+                    <div id="login-mobile-field" class="login-mobile-field">
+                        <label for="login-id">Mobile number</label>
+                        <input id="login-id" name="loginId" type="tel" autocomplete="username" inputmode="tel" maxlength="24" placeholder="Enter your registered mobile number" required>
+                    </div>
+                    <div id="remembered-mobile-panel" class="remembered-mobile-panel" hidden>
+                        <p id="remembered-mobile-message">Your account is remembered on this device. Enter your password to sign in.</p>
+                        <button class="portal-button portal-button-secondary" id="change-mobile-account" type="button">Use a different mobile number</button>
+                    </div>
+                    <label for="login-password">Password</label>
+                    <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+                    <button class="portal-button" type="submit">Customer sign in</button>
+                    <p id="login-message" class="form-message" role="alert" aria-live="polite"></p>
+                </form>
+                <p class="portal-footnote">Your account is created by the Milk Center administrator. For your first sign-in, use your mobile number as the temporary password, then choose a private password.</p>
+            </section>
+            <section id="admin-login-panel" class="login-tab-panel" role="tabpanel" aria-labelledby="admin-login-tab" hidden>
+                <p class="login-panel-intro">Administrator access</p>
+                <form id="admin-login-form" class="portal-form">
+                    <label for="admin-password">Admin password</label>
+                    <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
+                    <button class="portal-button" type="submit">Admin sign in</button>
+                    <p id="admin-login-message" class="form-message" role="alert" aria-live="polite"></p>
+                </form>
+                <p class="portal-footnote">Use your Milk Center administrator password. No email is needed.</p>
+            </section>
+        </section>
+
+        <section class="portal-card" id="dashboard-panel" aria-labelledby="dashboard-heading" hidden>
+            <div class="portal-title-row">
+                <div>
+                    <p class="eyebrow">YOUR CUSTOMER ACCOUNT</p>
+                    <h1 id="dashboard-heading">Milk records</h1>
+                    <p class="portal-intro">Hello, <span id="customer-name"></span>. Here are the milk entries recorded for your account.</p>
+                </div>
+                <button class="portal-button portal-button-secondary" id="logout-button" type="button">Sign out</button>
+            </div>
+
+            <section class="password-panel" id="password-panel" aria-labelledby="password-heading" hidden>
+                <h2 id="password-heading">Set your password</h2>
+                <p>Your administrator gave you a temporary password. Change it to a private password to continue.</p>
+                <form id="password-form" class="portal-form">
+                    <label for="current-password">Temporary/current password</label>
+                    <input id="current-password" name="currentPassword" type="password" autocomplete="current-password" required>
+                    <label for="new-password">New password</label>
+                    <input id="new-password" name="newPassword" type="password" autocomplete="new-password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required>
+                    <span class="field-hint">Choose exactly 6 digits.</span>
+                    <button class="portal-button" type="submit">Save new password</button>
+                    <p id="password-message" class="form-message" role="alert" aria-live="polite"></p>
+                </form>
+            </section>
+
+            <div id="records-panel" hidden>
+                <section class="customer-summary" aria-label="Your milk and payment summary">
+                    <article class="summary-card">
+                        <span>Total milk quantity</span>
+                        <strong id="summary-milk">0 L</strong>
+                        <small id="summary-milk-detail"></small>
+                    </article>
+                    <article class="summary-card">
+                        <span>Total milk amount</span>
+                        <strong id="summary-earned">₹0</strong>
+                        <small>Amount earned from recorded milk</small>
+                    </article>
+                    <article class="summary-card">
+                        <span>Payment received by Milk Center</span>
+                        <strong id="summary-paid">₹0</strong>
+                        <small>Payments recorded by Milk Center</small>
+                    </article>
+                    <article class="summary-card summary-card-due">
+                        <span>Balance remaining</span>
+                        <strong id="summary-due">₹0</strong>
+                        <small>Milk amount minus payments; quantity corrections affect milk only</small>
+                    </article>
+                </section>
+                <div class="records-summary">
+                    <span>Each entry shows the quantity, rate and total entered by Milk Center.</span>
+                    <button class="portal-button portal-button-secondary" id="refresh-button" type="button">Refresh records</button>
+                </div>
+                <p id="records-message" class="form-message" role="status" aria-live="polite"></p>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Date</th>
+                                <th scope="col">Milk supplied</th>
+                                <th scope="col">Rate / litre</th>
+                                <th scope="col">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody id="records-body"></tbody>
+                    </table>
+                </div>
+                <p id="empty-records" class="empty-state" hidden>No milk records have been added yet. Please contact Milk Center if you think this is a mistake.</p>
+                <section class="adjustment-history" aria-labelledby="adjustments-heading">
+                    <h2 id="adjustments-heading">Payments and quantity adjustments</h2>
+                    <p id="empty-adjustments" class="empty-state" hidden>No payments or quantity adjustments have been recorded.</p>
+                    <div class="table-wrap" id="adjustments-table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Date</th>
+                                    <th scope="col">Payment received by Milk Center</th>
+                                    <th scope="col">Milk deducted</th>
+                                    <th scope="col">Note</th>
+                                    <th scope="col">Receipt photo</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adjustments-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </section>
+    </main>
+
+    <footer class="portal-footer">
+        <span>Need help? Call <a href="tel:9572586805">9572586805</a></span>
+        <a href="index.html#contact">Contact Milk Center</a>
+    </footer>
+</body>
+</html>
