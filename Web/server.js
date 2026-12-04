@@ -195,6 +195,9 @@ app.use(helmet({
 const standardJsonParser = express.json({ limit: '32kb' });
 const receiptJsonParser = express.json({ limit: '3mb' });
 app.use((request, response, next) => {
+    if (request.method === 'POST' && request.path === '/api/admin/restore') {
+        return next();
+    }
     const paymentReceiptRequest = (
         request.method === 'POST' && request.path === '/api/admin/customer-adjustments'
     ) || (
@@ -826,6 +829,19 @@ app.post('/api/admin/milk-records', currentUser, requireAdmin, async (request, r
         return response.status(400).json({ error: 'Quantity or rate is outside the supported range.' });
     }
 
+    const duplicate = database.prepare(`
+        SELECT id FROM milk_records
+        WHERE customer_id = ? AND entry_date = ?
+            AND quantity_millilitres = ? AND rate_paise_per_litre = ?
+        LIMIT 1
+    `).get(customerId, date, quantityMillilitres, ratePaisePerLitre);
+    if (duplicate && request.body?.confirmDuplicate !== true) {
+        return response.status(409).json({
+            possibleDuplicate: true,
+            error: 'An identical milk entry already exists for this customer and date. Save another copy anyway?'
+        });
+    }
+
     const saveRecord = database.transaction(() => {
         const result = database.prepare(`
             INSERT INTO milk_records
@@ -849,6 +865,149 @@ app.post('/api/admin/milk-records', currentUser, requireAdmin, async (request, r
         totalRupees: totalPaise / 100,
         reusedLastRate: !hasNewRate
     });
+});
+
+app.get('/api/admin/dashboard', currentUser, requireAdmin, (request, response) => {
+    const date = request.query.date || new Date().toISOString().slice(0, 10);
+    if (!validateDate(date)) {
+        return response.status(400).json({ error: 'Enter a valid dashboard date.' });
+    }
+    const totals = database.prepare(`
+        SELECT
+            (SELECT COUNT(*) FROM users WHERE role = 'customer') AS customer_count,
+            COALESCE((SELECT SUM(quantity_millilitres) FROM milk_records WHERE entry_date = ?), 0) AS milk_millilitres,
+            COALESCE((SELECT SUM(total_paise) FROM milk_records WHERE entry_date = ?), 0) AS earned_paise,
+            COALESCE((SELECT SUM(payment_paise) FROM customer_adjustments WHERE entry_date = ?), 0) AS paid_paise,
+            COALESCE((SELECT SUM(total_paise) FROM milk_records), 0)
+              - COALESCE((SELECT SUM(payment_paise) FROM customer_adjustments), 0) AS due_paise
+    `).get(date, date, date);
+    const recent = database.prepare(`
+        SELECT milk_records.entry_date AS date, users.full_name AS customer,
+            users.phone, milk_records.quantity_millilitres, milk_records.rate_paise_per_litre,
+            milk_records.total_paise
+        FROM milk_records JOIN users ON users.id = milk_records.customer_id
+        ORDER BY milk_records.entry_date DESC, milk_records.id DESC LIMIT 8
+    `).all();
+    response.json({
+        date,
+        customerCount: totals.customer_count,
+        milkLitres: totals.milk_millilitres / 1000,
+        earnedRupees: totals.earned_paise / 100,
+        paidRupees: totals.paid_paise / 100,
+        dueRupees: totals.due_paise / 100,
+        recent: recent.map((row) => ({
+            date: row.date, customer: row.customer, phone: row.phone,
+            quantityLitres: row.quantity_millilitres / 1000,
+            rateRupeesPerLitre: row.rate_paise_per_litre / 100,
+            totalRupees: row.total_paise / 100
+        }))
+    });
+});
+
+app.get('/api/admin/report', currentUser, requireAdmin, (request, response) => {
+    const fromDate = request.query.from || '';
+    const toDate = request.query.to || '';
+    if ((fromDate && !validateDate(fromDate)) || (toDate && !validateDate(toDate))) {
+        return response.status(400).json({ error: 'Enter valid report dates.' });
+    }
+    if (fromDate && toDate && fromDate > toDate) {
+        return response.status(400).json({ error: 'The start date must be on or before the end date.' });
+    }
+    const milkRows = database.prepare(`
+        SELECT milk_records.entry_date AS date, users.full_name AS customer, users.phone,
+            milk_records.quantity_millilitres, milk_records.rate_paise_per_litre, milk_records.total_paise
+        FROM milk_records JOIN users ON users.id = milk_records.customer_id
+        WHERE (? = '' OR milk_records.entry_date >= ?) AND (? = '' OR milk_records.entry_date <= ?)
+        ORDER BY milk_records.entry_date, users.full_name COLLATE NOCASE, milk_records.id
+    `).all(fromDate, fromDate, toDate, toDate);
+    const paymentRows = database.prepare(`
+        SELECT customer_adjustments.entry_date AS date, users.full_name AS customer, users.phone,
+            customer_adjustments.payment_paise, customer_adjustments.milk_deduction_millilitres,
+            customer_adjustments.note
+        FROM customer_adjustments JOIN users ON users.id = customer_adjustments.customer_id
+        WHERE (? = '' OR customer_adjustments.entry_date >= ?) AND (? = '' OR customer_adjustments.entry_date <= ?)
+        ORDER BY customer_adjustments.entry_date, users.full_name COLLATE NOCASE, customer_adjustments.id
+    `).all(fromDate, fromDate, toDate, toDate);
+    response.json({
+        from: fromDate, to: toDate,
+        summary: {
+            milkLitres: milkRows.reduce((sum, row) => sum + row.quantity_millilitres, 0) / 1000,
+            earnedRupees: milkRows.reduce((sum, row) => sum + row.total_paise, 0) / 100,
+            paymentsRupees: paymentRows.reduce((sum, row) => sum + row.payment_paise, 0) / 100,
+            deductionsLitres: paymentRows.reduce((sum, row) => sum + row.milk_deduction_millilitres, 0) / 1000
+        },
+        milk: milkRows.map((row) => ({ date: row.date, customer: row.customer, phone: row.phone,
+            quantityLitres: row.quantity_millilitres / 1000, rateRupeesPerLitre: row.rate_paise_per_litre / 100,
+            totalRupees: row.total_paise / 100 })),
+        payments: paymentRows.map((row) => ({ date: row.date, customer: row.customer, phone: row.phone,
+            paymentRupees: row.payment_paise / 100, milkDeductedLitres: row.milk_deduction_millilitres / 1000,
+            note: row.note }))
+    });
+});
+
+function makeBackupPayload() {
+    const users = database.prepare(`SELECT id, full_name, email, phone, password_hash, role,
+        must_change_password, created_at, last_rate_paise_per_litre, village FROM users ORDER BY id`).all();
+    const milkRecords = database.prepare('SELECT * FROM milk_records ORDER BY id').all();
+    const adjustments = database.prepare(`SELECT id, customer_id, admin_id, entry_date, payment_paise,
+        milk_deduction_millilitres, note, receipt_image, receipt_mime, created_at
+        FROM customer_adjustments ORDER BY id`).all().map((row) => ({
+        ...row, receipt_image: row.receipt_image ? row.receipt_image.toString('base64') : null
+    }));
+    return { format: 'milk-center-backup', version: 1, createdAt: new Date().toISOString(), users, milkRecords, adjustments };
+}
+
+app.get('/api/admin/backup', currentUser, requireAdmin, (request, response) => {
+    response.setHeader('Content-Type', 'application/json; charset=utf-8');
+    response.setHeader('Content-Disposition', `attachment; filename="milk-center-backup-${new Date().toISOString().slice(0, 10)}.json"`);
+    response.json(makeBackupPayload());
+});
+
+app.post('/api/admin/restore', currentUser, requireAdmin, express.json({ limit: '100mb' }), async (request, response) => {
+    const backup = request.body;
+    if (!backup || backup.format !== 'milk-center-backup' || backup.version !== 1
+        || !Array.isArray(backup.users) || !Array.isArray(backup.milkRecords) || !Array.isArray(backup.adjustments)
+        || backup.users.length > 100000 || backup.milkRecords.length > 2000000 || backup.adjustments.length > 2000000
+        || !backup.users.some((user) => user.role === 'admin')) {
+        return response.status(400).json({ error: 'This backup file is not valid for Milk Center.' });
+    }
+    let restoredCustomers = 0;
+    try {
+        const safetyPath = path.join(dataDirectory, `pre-restore-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+        await fs.promises.writeFile(safetyPath, JSON.stringify(makeBackupPayload()), { flag: 'wx', mode: 0o600 });
+        const restore = database.transaction(() => {
+            database.prepare('DELETE FROM sessions').run();
+            database.prepare('DELETE FROM customer_adjustments').run();
+            database.prepare('DELETE FROM milk_records').run();
+            database.prepare('DELETE FROM users').run();
+            const addUser = database.prepare(`INSERT INTO users
+                (id, full_name, email, phone, password_hash, role, must_change_password, created_at,
+                 last_rate_paise_per_litre, village) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+            for (const user of backup.users) addUser.run(user.id, user.full_name, user.email, user.phone,
+                user.password_hash, user.role, user.must_change_password, user.created_at,
+                user.last_rate_paise_per_litre ?? null, user.village ?? '');
+            const addMilk = database.prepare(`INSERT INTO milk_records
+                (id, customer_id, entry_date, quantity_millilitres, rate_paise_per_litre, total_paise, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)`);
+            for (const row of backup.milkRecords) addMilk.run(row.id, row.customer_id, row.entry_date,
+                row.quantity_millilitres, row.rate_paise_per_litre, row.total_paise, row.created_at);
+            const addAdjustment = database.prepare(`INSERT INTO customer_adjustments
+                (id, customer_id, admin_id, entry_date, payment_paise, milk_deduction_millilitres, note,
+                 receipt_image, receipt_mime, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+            for (const row of backup.adjustments) addAdjustment.run(row.id, row.customer_id, row.admin_id,
+                row.entry_date, row.payment_paise, row.milk_deduction_millilitres, row.note,
+                row.receipt_image ? Buffer.from(row.receipt_image, 'base64') : null, row.receipt_mime, row.created_at);
+        });
+        restore();
+        restoredCustomers = backup.users.filter((user) => user.role === 'customer').length;
+    } catch (error) {
+        return response.status(400).json({ error: 'Backup could not be restored. The current database was left unchanged.' });
+    }
+    let spreadsheetWarning = null;
+    try { await refreshLiveSpreadsheet(); }
+    catch (error) { spreadsheetWarning = 'Records were restored, but the Excel workbook could not be refreshed. Use the Excel export after signing in.'; }
+    response.clearCookie(sessionCookieName, cookieOptions());
+    response.json({ restored: true, customers: restoredCustomers, spreadsheetWarning });
 });
 
 app.post('/api/admin/customer-adjustments', currentUser, requireAdmin, receiptJsonParser, async (request, response) => {
@@ -1392,7 +1551,10 @@ app.use((error, request, response, next) => {
         return next(error);
     }
     if (error.type === 'entity.too.large') {
-        return response.status(413).json({ error: 'Receipt photo must be no larger than 2 MB.' });
+        const message = request.path === '/api/admin/restore'
+            ? 'Backup file is too large to restore (maximum 100 MB).'
+            : 'Receipt photo must be no larger than 2 MB.';
+        return response.status(413).json({ error: message });
     }
     if (error instanceof SyntaxError && error.status === 400 && 'body' in error) {
         return response.status(400).json({ error: 'Request body must be valid JSON.' });

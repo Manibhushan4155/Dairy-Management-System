@@ -34,14 +34,39 @@
             </div>
 
             <div class="admin-tabs" role="tablist" aria-label="Admin tasks">
-                <button class="admin-tab" id="register-tab" type="button" role="tab" aria-selected="true" aria-controls="register-panel" tabindex="0">Customer registration</button>
+                <button class="admin-tab" id="dashboard-tab" type="button" role="tab" aria-selected="true" aria-controls="dashboard-panel" tabindex="0">Dashboard</button>
+                <button class="admin-tab" id="register-tab" type="button" role="tab" aria-selected="false" aria-controls="register-panel" tabindex="-1">Customer registration</button>
                 <button class="admin-tab" id="daily-record-tab" type="button" role="tab" aria-selected="false" aria-controls="daily-record-panel" tabindex="-1">Daily milk entry</button>
                 <button class="admin-tab" id="payments-tab" type="button" role="tab" aria-selected="false" aria-controls="payments-panel" tabindex="-1">Payments &amp; deductions</button>
                 <button class="admin-tab" id="customers-tab" type="button" role="tab" aria-selected="false" aria-controls="customers-panel" tabindex="-1">REGISTERED ACCOUNTS</button>
                 <button class="admin-tab" id="history-tab" type="button" role="tab" aria-selected="false" aria-controls="history-panel" tabindex="-1">HISTORY &amp; EXCEL</button>
             </div>
 
-            <section class="admin-tab-panel" id="register-panel" role="tabpanel" aria-labelledby="register-tab">
+            <section class="admin-tab-panel" id="dashboard-panel" role="tabpanel" aria-labelledby="dashboard-tab">
+                <section class="portal-card dashboard-card" aria-labelledby="dashboard-heading">
+                    <div class="portal-title-row">
+                        <div><p class="eyebrow">AT A GLANCE</p><h2 id="dashboard-heading">Milk center dashboard</h2></div>
+                        <label class="dashboard-date-label" for="dashboard-date">Daily totals for
+                            <input id="dashboard-date" type="date"></label>
+                    </div>
+                    <p id="dashboard-message" class="form-message" role="status" aria-live="polite"></p>
+                    <div class="dashboard-metrics">
+                        <article class="summary-card"><span>Customers</span><strong id="dashboard-customers">—</strong></article>
+                        <article class="summary-card"><span>Milk supplied</span><strong id="dashboard-milk">—</strong></article>
+                        <article class="summary-card"><span>Milk value</span><strong id="dashboard-earned">—</strong></article>
+                        <article class="summary-card"><span>Payments received</span><strong id="dashboard-paid">—</strong></article>
+                        <article class="summary-card"><span>Total balance due</span><strong id="dashboard-due">—</strong></article>
+                    </div>
+                    <h3 class="dashboard-subheading">Recent milk entries</h3>
+                    <div class="table-wrap"><table>
+                        <thead><tr><th>Date</th><th>Customer</th><th>Quantity</th><th>Rate</th><th>Total</th></tr></thead>
+                        <tbody id="dashboard-recent-body"></tbody>
+                    </table></div>
+                    <p id="dashboard-empty" class="empty-state" hidden>No milk entries yet.</p>
+                </section>
+            </section>
+
+            <section class="admin-tab-panel" id="register-panel" role="tabpanel" aria-labelledby="register-tab" hidden>
                 <div class="admin-grid">
                     <section class="portal-card" aria-labelledby="add-customer-heading">
                         <p class="eyebrow">NEW ACCOUNT</p>
@@ -173,6 +198,39 @@
                     <p class="eyebrow">HISTORY &amp; EXCEL</p>
                     <h2 id="history-heading">Manage history and export records</h2>
                     <p class="card-intro">Edit or delete an incorrect milk entry or payment. Export milk entries and payments together in an Excel-compatible CSV file.</p>
+                    <div class="report-controls">
+                        <h3>Printable date range report</h3>
+                        <div class="export-date-range">
+                            <label>From <input id="report-from-date" type="date"></label>
+                            <label>To <input id="report-to-date" type="date"></label>
+                        </div>
+                        <div class="report-actions">
+                            <button class="portal-button portal-button-secondary" id="load-report" type="button">Prepare report</button>
+                            <button class="portal-button portal-button-secondary" id="print-report" type="button" disabled>Print report</button>
+                        </div>
+                        <p id="report-message" class="form-message" role="status" aria-live="polite"></p>
+                    </div>
+                    <section id="printable-report" class="printable-report" aria-label="Date range report" hidden>
+                        <h2>Milk Center report</h2><p id="report-period"></p>
+                        <div id="report-summary" class="report-summary"></div>
+                        <h3>Milk entries</h3><div class="table-wrap"><table>
+                            <thead><tr><th>Date</th><th>Customer</th><th>Mobile</th><th>Quantity</th><th>Rate</th><th>Total</th></tr></thead>
+                            <tbody id="report-milk-body"></tbody>
+                        </table></div>
+                        <h3>Payments and deductions</h3><div class="table-wrap"><table>
+                            <thead><tr><th>Date</th><th>Customer</th><th>Mobile</th><th>Payment</th><th>Milk deducted</th><th>Note</th></tr></thead>
+                            <tbody id="report-payment-body"></tbody>
+                        </table></div>
+                    </section>
+                    <div class="report-controls backup-controls">
+                        <h3>Backup and restore</h3>
+                        <p class="card-intro">Download a private backup before changing devices. Restore replaces the current customer and transaction records; a safety copy is saved automatically first.</p>
+                        <button class="portal-button portal-button-secondary" id="download-backup" type="button">Download full backup</button>
+                        <label for="restore-backup">Choose a Milk Center backup file</label>
+                        <input id="restore-backup" type="file" accept="application/json,.json">
+                        <button class="portal-button portal-button-danger" id="restore-backup-button" type="button" disabled>Restore selected backup</button>
+                        <p id="backup-message" class="form-message" role="status" aria-live="polite"></p>
+                    </div>
                     <div class="export-controls">
                         <label for="export-date">Export one day's entries</label>
                         <input id="export-date" type="date">

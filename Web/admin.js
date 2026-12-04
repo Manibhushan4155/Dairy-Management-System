@@ -40,7 +40,9 @@ async function apiRequest(url, options = {}) {
         if (response.status === 404 && result?.error === 'API endpoint not found.') {
             throw new Error('API endpoint not found. Stop the old server and restart it from this project folder, then refresh the page.');
         }
-        throw new Error(result?.error || 'The admin portal needs the Milk Center server. Start it with `npm start` and open http://localhost:3000.');
+        const error = new Error(result?.error || 'The admin portal needs the Milk Center server. Start it with `npm start` and open http://localhost:3000.');
+        error.possibleDuplicate = Boolean(result?.possibleDuplicate);
+        throw error;
     }
     if (response.status !== 204 && !isJson) {
         throw new Error('The server returned an unexpected response. Start the Milk Center app with `npm start` and use http://localhost:3000.');
@@ -236,8 +238,39 @@ async function showAdminPanel(user) {
 
     document.querySelector('#admin-auth-status').hidden = true;
     adminPanel.hidden = false;
+    setDateToToday(document.querySelector('#dashboard-date'));
+    await loadDashboard();
     await loadCustomers();
 }
+
+function appendTextRow(body, values) {
+    const row = document.createElement('tr');
+    for (const value of values) appendCell(row, String(value ?? '—'));
+    body.append(row);
+}
+
+async function loadDashboard() {
+    const dateInput = document.querySelector('#dashboard-date');
+    const message = document.querySelector('#dashboard-message');
+    message.textContent = 'Loading dashboard…';
+    try {
+        const data = await apiRequest(`/api/admin/dashboard?date=${encodeURIComponent(dateInput.value)}`);
+        document.querySelector('#dashboard-customers').textContent = data.customerCount.toLocaleString('en-IN');
+        document.querySelector('#dashboard-milk').textContent = `${data.milkLitres.toLocaleString('en-IN')} L`;
+        document.querySelector('#dashboard-earned').textContent = formatCurrency(data.earnedRupees);
+        document.querySelector('#dashboard-paid').textContent = formatCurrency(data.paidRupees);
+        document.querySelector('#dashboard-due').textContent = formatCurrency(data.dueRupees);
+        const body = document.querySelector('#dashboard-recent-body');
+        body.replaceChildren();
+        for (const row of data.recent) appendTextRow(body, [formatDate(row.date), `${row.customer} (${row.phone})`, `${row.quantityLitres} L`, formatCurrency(row.rateRupeesPerLitre), formatCurrency(row.totalRupees)]);
+        document.querySelector('#dashboard-empty').hidden = data.recent.length > 0;
+        message.textContent = '';
+    } catch (error) {
+        message.textContent = error.message;
+    }
+}
+
+document.querySelector('#dashboard-date').addEventListener('change', loadDashboard);
 
 document.querySelector('#customer-form').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -269,6 +302,7 @@ document.querySelector('#customer-form').addEventListener('submit', async (event
         customerMessage.textContent = 'Customer account created. Save the mobile-number login details below.';
         customerForm.reset();
         await loadCustomers();
+        await loadDashboard();
     } catch (error) {
         customerMessage.textContent = error.message;
     }
@@ -292,16 +326,25 @@ document.querySelector('#record-form').addEventListener('submit', async (event) 
     const recordForm = event.currentTarget;
     const form = new FormData(recordForm);
     recordMessage.textContent = 'Saving milk record…';
+    const payload = {
+        customerId: form.get('customerId'),
+        date: form.get('date'),
+        quantityLitres: form.get('quantityLitres'),
+        rateRupeesPerLitre: form.get('rateRupeesPerLitre')
+    };
     try {
-        const record = await apiRequest('/api/admin/milk-records', {
+        let record;
+        try {
+            record = await apiRequest('/api/admin/milk-records', {
             method: 'POST',
-            body: JSON.stringify({
-                customerId: form.get('customerId'),
-                date: form.get('date'),
-                quantityLitres: form.get('quantityLitres'),
-                rateRupeesPerLitre: form.get('rateRupeesPerLitre')
-            })
-        });
+                body: JSON.stringify(payload)
+            });
+        } catch (error) {
+            if (!error.possibleDuplicate || !window.confirm(translate(error.message))) throw error;
+            record = await apiRequest('/api/admin/milk-records', {
+                method: 'POST', body: JSON.stringify({ ...payload, confirmDuplicate: true })
+            });
+        }
         const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
         const selectedCustomer = customerSelect.value;
         const customerSearch = document.querySelector('#record-customer-search');
@@ -319,6 +362,7 @@ document.querySelector('#record-form').addEventListener('submit', async (event) 
         document.querySelector('#record-date').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
             .toISOString()
             .slice(0, 10);
+        await loadDashboard();
     } catch (error) {
         recordMessage.textContent = error.message;
     }
@@ -400,6 +444,7 @@ document.querySelector('#adjustment-form').addEventListener('submit', async (eve
         clearAdjustmentReceiptPreview();
         setDateToToday(document.querySelector('#adjustment-date'));
         await loadCustomers();
+        await loadDashboard();
         adjustmentCustomerSelect.value = selectedCustomer;
         if (activeHistoryCustomerId === selectedCustomer) {
             await loadCustomerHistory();
@@ -510,6 +555,7 @@ document.querySelector('#customer-history-panel').addEventListener('click', asyn
             await apiRequest(`/api/admin/${resource}/${encodeURIComponent(id)}`, { method: 'DELETE' });
             await loadCustomerHistory();
             await loadCustomers();
+            await loadDashboard();
             document.querySelector('#history-message').textContent = translate('History entry deleted.');
         } catch (error) {
             document.querySelector('#history-message').textContent = translate(error.message);
@@ -589,6 +635,7 @@ document.querySelector('#history-edit-form').addEventListener('submit', async (e
         document.querySelector('#history-edit-dialog').close();
         await loadCustomerHistory();
         await loadCustomers();
+        await loadDashboard();
         document.querySelector('#history-message').textContent = translate('History entry updated.');
     } catch (error) {
         message.textContent = translate(error.message);
@@ -611,6 +658,7 @@ document.querySelector('#delete-customer-history').addEventListener('click', asy
         });
         await loadCustomerHistory();
         await loadCustomers();
+        await loadDashboard();
         document.querySelector('#history-message').textContent = translate(`Deleted ${result.milkRecords} milk entries and ${result.adjustments} payment/deduction entries.`);
     } catch (error) {
         document.querySelector('#history-message').textContent = translate(error.message);
@@ -716,6 +764,95 @@ document.querySelector('#export-range-records').addEventListener('click', (event
         document.querySelector('#export-to-date').value,
         event.currentTarget
     );
+});
+
+async function loadPrintableReport() {
+    const message = document.querySelector('#report-message');
+    const button = document.querySelector('#load-report');
+    button.disabled = true;
+    message.textContent = 'Preparing report…';
+    try {
+        const from = document.querySelector('#report-from-date').value;
+        const to = document.querySelector('#report-to-date').value;
+        const params = new URLSearchParams();
+        if (from) params.set('from', from);
+        if (to) params.set('to', to);
+        const report = await apiRequest(`/api/admin/report?${params}`);
+        const period = from || to ? `${from ? formatDate(from) : 'Beginning'} – ${to ? formatDate(to) : 'Today'}` : 'All dates';
+        document.querySelector('#report-period').textContent = `${period} · Prepared ${new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date())}`;
+        const summary = document.querySelector('#report-summary');
+        summary.replaceChildren();
+        for (const [label, value] of [
+            ['Milk supplied', `${report.summary.milkLitres.toLocaleString('en-IN')} L`],
+            ['Milk value', formatCurrency(report.summary.earnedRupees)],
+            ['Payments received', formatCurrency(report.summary.paymentsRupees)],
+            ['Milk deducted', `${report.summary.deductionsLitres.toLocaleString('en-IN')} L`]
+        ]) {
+            const item = document.createElement('div');
+            const title = document.createElement('span'); title.textContent = label;
+            const amount = document.createElement('strong'); amount.textContent = value;
+            item.append(title, amount); summary.append(item);
+        }
+        const milkBody = document.querySelector('#report-milk-body'); milkBody.replaceChildren();
+        for (const row of report.milk) appendTextRow(milkBody, [formatDate(row.date), row.customer, row.phone, `${row.quantityLitres} L`, formatCurrency(row.rateRupeesPerLitre), formatCurrency(row.totalRupees)]);
+        const paymentBody = document.querySelector('#report-payment-body'); paymentBody.replaceChildren();
+        for (const row of report.payments) appendTextRow(paymentBody, [formatDate(row.date), row.customer, row.phone, formatCurrency(row.paymentRupees), `${row.milkDeductedLitres} L`, row.note]);
+        document.querySelector('#printable-report').hidden = false;
+        document.querySelector('#print-report').disabled = false;
+        message.textContent = `Report ready: ${report.milk.length} milk entries and ${report.payments.length} payments/deductions.`;
+    } catch (error) {
+        message.textContent = error.message;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+document.querySelector('#load-report').addEventListener('click', loadPrintableReport);
+document.querySelector('#print-report').addEventListener('click', () => window.print());
+
+document.querySelector('#download-backup').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    const message = document.querySelector('#backup-message');
+    button.disabled = true;
+    message.textContent = 'Preparing a full private backup…';
+    try {
+        const response = await fetch('/api/admin/backup', { credentials: 'same-origin' });
+        if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || 'Could not download backup.');
+        const blob = await response.blob();
+        const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
+        link.download = `milk-center-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click(); URL.revokeObjectURL(link.href);
+        message.textContent = 'Backup downloaded. Keep this file private; it contains account and transaction data.';
+    } catch (error) { message.textContent = error.message; }
+    finally { button.disabled = false; }
+});
+
+const restoreInput = document.querySelector('#restore-backup');
+const restoreButton = document.querySelector('#restore-backup-button');
+restoreInput.addEventListener('change', () => {
+    const file = restoreInput.files[0];
+    restoreButton.disabled = !file || file.size > 95 * 1024 * 1024;
+    if (file?.size > 95 * 1024 * 1024) {
+        document.querySelector('#backup-message').textContent = 'Backup file must be smaller than 95 MB.';
+    }
+});
+restoreButton.addEventListener('click', async () => {
+    const file = restoreInput.files[0];
+    if (!file) return;
+    const approved = window.confirm('Restore this backup? It will replace the current customers and all transaction history. A safety copy of the current data will be saved automatically.');
+    if (!approved) return;
+    restoreButton.disabled = true;
+    const message = document.querySelector('#backup-message');
+    message.textContent = 'Restoring backup…';
+    try {
+        const backup = JSON.parse(await file.text());
+        const result = await apiRequest('/api/admin/restore', { method: 'POST', body: JSON.stringify(backup) });
+        message.textContent = `Backup restored (${result.customers} customers). Sign in again to continue.${result.spreadsheetWarning ? ` ${result.spreadsheetWarning}` : ''}`;
+        window.setTimeout(() => window.location.replace('account.html#admin'), 1400);
+    } catch (error) {
+        message.textContent = error instanceof SyntaxError ? 'The selected file is not valid JSON.' : error.message;
+        restoreButton.disabled = false;
+    }
 });
 
 const editDialog = document.querySelector('#customer-edit-dialog');
