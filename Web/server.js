@@ -22,7 +22,8 @@ const workbookTemplatePath = path.join(dataDirectory, 'milk-center-template.xlsx
 const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || '127.0.0.1';
 const sessionCookieName = 'milkcenter_session';
-const sessionDurationSeconds = 7 * 24 * 60 * 60;
+const customerSessionDurationSeconds = 7 * 24 * 60 * 60;
+const adminSessionDurationSeconds = 8 * 60 * 60;
 const passwordHashLength = 64;
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -192,6 +193,24 @@ app.use(helmet({
         }
     }
 }));
+app.use('/api', (request, response, next) => {
+    response.setHeader('Cache-Control', 'no-store, private');
+    response.setHeader('Pragma', 'no-cache');
+    const changesState = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method);
+    if (!changesState) return next();
+
+    const source = request.get('origin') || request.get('referer');
+    if (!source) return next();
+    try {
+        const expectedOrigin = new URL(`${request.protocol}://${request.get('host')}`).origin;
+        if (new URL(source).origin !== expectedOrigin) {
+            return response.status(403).json({ error: 'This request came from an untrusted website. Refresh the Milk Center page and try again.' });
+        }
+    } catch (error) {
+        return response.status(403).json({ error: 'This request came from an untrusted website. Refresh the Milk Center page and try again.' });
+    }
+    next();
+});
 const standardJsonParser = express.json({ limit: '32kb' });
 const receiptJsonParser = express.json({ limit: '3mb' });
 app.use((request, response, next) => {
@@ -225,14 +244,21 @@ function isValidEmail(email) {
     return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function cookieOptions() {
+function sessionDurationForRole(role) {
+    return role === 'admin' ? adminSessionDurationSeconds : customerSessionDurationSeconds;
+}
+
+function cookieBaseOptions() {
     return {
         httpOnly: true,
         secure: isProduction,
         sameSite: 'lax',
-        path: '/',
-        maxAge: sessionDurationSeconds * 1000
+        path: '/'
     };
+}
+
+function cookieOptions(role) {
+    return { ...cookieBaseOptions(), maxAge: sessionDurationForRole(role) * 1000 };
 }
 
 function getSessionToken(request) {
@@ -291,12 +317,12 @@ function validateDate(date) {
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
 }
 
-function makeSession(userId, response) {
+function makeSession(userId, role, response) {
     const token = crypto.randomBytes(32).toString('base64url');
-    const expiresAt = Math.floor(Date.now() / 1000) + sessionDurationSeconds;
+    const expiresAt = Math.floor(Date.now() / 1000) + sessionDurationForRole(role);
     database.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
         .run(hashSessionToken(token), userId, expiresAt);
-    response.cookie(sessionCookieName, token, cookieOptions());
+    response.cookie(sessionCookieName, token, cookieOptions(role));
 }
 
 function currentUser(request, response, next) {
@@ -378,7 +404,7 @@ app.post('/api/admin/login', loginLimiter, async (request, response) => {
     }
 
     database.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Math.floor(Date.now() / 1000));
-    makeSession(admin.id, response);
+    makeSession(admin.id, admin.role, response);
     response.json({
         id: admin.id,
         fullName: admin.full_name,
@@ -411,7 +437,7 @@ app.post('/api/login', loginLimiter, async (request, response) => {
     }
 
     database.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Math.floor(Date.now() / 1000));
-    makeSession(user.id, response);
+    makeSession(user.id, user.role, response);
     response.json({
         id: user.id,
         fullName: user.full_name,
@@ -436,7 +462,7 @@ app.post('/api/logout', (request, response) => {
     if (token) {
         database.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashSessionToken(token));
     }
-    response.clearCookie(sessionCookieName, cookieOptions());
+    response.clearCookie(sessionCookieName, cookieBaseOptions());
     response.status(204).end();
 });
 
@@ -463,8 +489,8 @@ app.post('/api/change-password', currentUser, async (request, response) => {
     database.prepare(`
         UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?
     `).run(newHash, request.auth.id);
-    database.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?')
-        .run(request.auth.id, request.auth.tokenHash);
+    database.prepare('DELETE FROM sessions WHERE user_id = ?').run(request.auth.id);
+    makeSession(request.auth.id, request.auth.role, response);
     response.json({ message: 'Password updated.' });
 });
 
@@ -1006,7 +1032,7 @@ app.post('/api/admin/restore', currentUser, requireAdmin, express.json({ limit: 
     let spreadsheetWarning = null;
     try { await refreshLiveSpreadsheet(); }
     catch (error) { spreadsheetWarning = 'Records were restored, but the Excel workbook could not be refreshed. Use the Excel export after signing in.'; }
-    response.clearCookie(sessionCookieName, cookieOptions());
+    response.clearCookie(sessionCookieName, cookieBaseOptions());
     response.json({ restored: true, customers: restoredCustomers, spreadsheetWarning });
 });
 

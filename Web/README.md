@@ -29,6 +29,8 @@ This site includes a Node.js server for administrator-managed customer accounts 
 
 The server creates the initial administrator account the first time it starts. After that, the database account is authoritative; changing `.env` does not reset its password.
 
+Administrator sessions expire after 8 hours; customer sessions expire after 7 days. Changing a password signs out the account's other sessions and rotates the current session. API data responses are marked private and non-cacheable, and browser-origin checks protect state-changing API requests.
+
 ## Register customers and record milk
 
 Sign in at `/admin.html`. The **Customer registration** tab registers a customer with a name, unique exactly 10-digit mobile number and village; email is optional. Invalid-length phone numbers show a validation alert. The customer's mobile number is both their login ID and temporary password. Share it privately and tell them to change it immediately after their first sign-in to a 6-digit numeric password. A temporary phone-number password is less secure until it is changed, so do not share it publicly. The **Daily milk entry** and **Payments & deductions** tabs include customer search by name, mobile number or village. For a milk entry, enter the date and litres supplied. Enter a rate the first time for that customer or whenever the rate changes. Leave the rate blank to reuse the customer's most recently saved rate; previous milk records are used to initialize rates for existing customers. The server calculates and stores each total in paise.
